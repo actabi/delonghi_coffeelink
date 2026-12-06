@@ -1682,6 +1682,77 @@ def test_a_stale_datapoint_still_decodes_and_does_not_fail_the_poll():
     assert coord.monitor_is_stale is True
 
 
+# --- holding the last status on the Eletta (#79) -------------------------------
+#
+# The Eletta is not prompted for its status: it publishes on events (about every
+# 4-5 min while awake) and not at all in standby - one reporter saw ~6 h of
+# silence. Treating that as "unknown" made the sensor flap and then sit on
+# unknown. The Soul keeps the old rule: there, silence IS the wedged-link signal.
+
+def _held_poll(blob, age_seconds, oem="DL-striker-cb", status="Online"):
+    published = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=age_seconds)
+    props = {
+        "app_data_request": {"value": ""},
+        "d302_monitor_machine": {
+            "value": blob,
+            "data_updated_at": published.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        },
+    }
+    client = _PollingClient(connection_status=status, props=props)
+    coord = _coord(oem, connection_status=status, client=client)
+    coord.command_property = None
+    asyncio.run(coord._async_update_data())
+    return coord
+
+
+def test_eletta_standby_is_held_for_hours_while_the_cloud_says_online():
+    coord = _held_poll(SOUL_MONITOR_BLOB, 6 * 3600)
+    assert coord.monitor["status_name"] == "standby"
+    assert coord.monitor_is_stale is True  # still reported honestly
+    assert coord.monitor_status_is_current is True
+
+
+def test_eletta_active_status_is_held_across_a_normal_report_gap():
+    coord = _held_poll(ELETTA_MONITOR_BLOB, const.MONITOR_MAX_AGE + 120)
+    assert coord.monitor["status_name"] == "ready"
+    assert coord.monitor_is_stale is True
+    assert coord.monitor_status_is_current is True
+
+
+def test_eletta_active_status_expires_past_the_longer_window():
+    coord = _held_poll(ELETTA_MONITOR_BLOB, const.ELETTA_ACTIVE_MAX_AGE + 60)
+    assert coord.monitor_status_is_current is False
+
+
+def test_eletta_hold_needs_the_cloud_to_say_online():
+    coord = _held_poll(SOUL_MONITOR_BLOB, 6 * 3600, status="Offline")
+    assert coord.monitor_status_is_current is False
+
+
+def test_eletta_hold_stops_when_the_poll_loop_is_not_alive():
+    coord = _held_poll(SOUL_MONITOR_BLOB, 6 * 3600)
+    coord._device_seen_at -= const.REACHABILITY_MAX_AGE + 60
+    assert coord.monitor_status_is_current is False
+
+
+def test_the_soul_never_holds_a_stale_status():
+    """The 44 h wedged-cloud case that the staleness rule exists for."""
+    published = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=44)
+    props = _monitor_props(d302_monitor=SOUL_MONITOR_BLOB)
+    props["d302_monitor"]["data_updated_at"] = published.strftime("%Y-%m-%dT%H:%M:%SZ")
+    props["device_connected"] = {"value": "1788209091"}
+    coord = _coord("DL-millcore", client=_PollingClient(props=props))
+    asyncio.run(coord._async_update_data())
+    assert coord.monitor_is_stale is True
+    assert coord.monitor_status_is_current is False
+
+
+def test_a_fresh_report_is_always_current():
+    coord = _held_poll(ELETTA_MONITOR_BLOB, 5)
+    assert coord.monitor_is_stale is False
+    assert coord.monitor_status_is_current is True
+
+
 # --- user profile: sending the switch (one button per profile) ---------------
 #
 # The official app switches the machine's active profile with one a9f0 frame;

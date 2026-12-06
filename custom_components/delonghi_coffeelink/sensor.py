@@ -318,7 +318,7 @@ class DelonghiMachineStatusSensor(_Base):
         # A blob the machine stopped publishing days ago is not a status. Saying
         # `standby` here is what let a wedged cloud link look like a machine at
         # rest - every entity available, nothing to alert on, automations silent.
-        if self.coordinator.monitor_is_stale:
+        if not self.coordinator.monitor_status_is_current:
             return None
         return monitor.get("status_name")
 
@@ -333,6 +333,14 @@ class DelonghiMachineStatusSensor(_Base):
         if published is not None:
             attrs["last_published"] = published.isoformat()
             attrs["stale"] = self.coordinator.monitor_is_stale
+            # True when the state shows the last report even though it is old:
+            # an Eletta is silent in standby by design (issue #79).
+            attrs["held"] = (
+                self.coordinator.monitor_is_stale
+                and self.coordinator.monitor_status_is_current
+            )
+        if "status_name" in monitor:
+            attrs["last_reported_status"] = monitor["status_name"]
         # Surface the raw switches/alarms bitfields as hex for troubleshooting,
         # but only on ECAM models: the monitor parser may fill these keys for any
         # model, so this uses_cloud_session gate is what keeps them off the Soul.

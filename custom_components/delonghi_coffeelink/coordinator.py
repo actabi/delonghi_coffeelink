@@ -55,6 +55,7 @@ from .const import (
     CONNECTED_PROPERTY_CANDIDATES,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    ELETTA_ACTIVE_MAX_AGE,
     INTEGRATION_CLOUD_APP_ID,
     MONITOR_KEEPALIVE_INTERVAL,
     MONITOR_MAX_AGE,
@@ -487,6 +488,31 @@ class DelonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         age = self.monitor_age
         return age is not None and age > MONITOR_MAX_AGE
+
+    @property
+    def monitor_status_is_current(self) -> bool:
+        """True when Machine Status may be shown, even if the datapoint is old.
+
+        Fresh data always counts. For the Soul, silence stays evidence of a
+        wedged link (issue #14) and nothing is held. For the Eletta family
+        (issue #79) the machine is not prompted and says nothing in standby, so
+        its last report is held while the cloud positively reports the machine
+        Online and the poll loop is alive: `standby` for as long as that holds,
+        any other status for ELETTA_ACTIVE_MAX_AGE. Unlike staleness this does
+        NOT fail open - holding needs evidence the machine is reachable.
+        """
+        if not self.monitor_is_stale:
+            return True
+        if not self.profile.uses_cloud_session:
+            return False
+        if normalize_connection_status(self.device.connection_status) != "online":
+            return False
+        if not self.reachability_is_current:
+            return False
+        if (self.monitor or {}).get("status_name") == "standby":
+            return True
+        age = self.monitor_age
+        return age is not None and age <= ELETTA_ACTIVE_MAX_AGE
 
     def _detect_property(
         self,
