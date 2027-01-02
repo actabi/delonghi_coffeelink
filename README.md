@@ -247,6 +247,7 @@ With that, adding first-class support is usually just a new `ModelProfile` subcl
 - Reverse engineering of Coffee Link auth & protocol: @actabi (2026)
 - Based on the Ayla Networks LAN protocol research from [jakecrowley/AylaLocalAPI](https://github.com/jakecrowley/AylaLocalAPI)
 - DeLonghi BLE protocol research from [Arbuzov/home_assistant_delonghi_primadonna](https://github.com/Arbuzov/home_assistant_delonghi_primadonna)
+- Code contributed by @deltasystems-pl, @gregorstreng-ship-it, @kasiom, @MarcFu, @marcusforsberg, @MazzoneN, @rasmusbe, @rgerr and @TischenkoArseny - thank you!
 
 ## Disclaimer
 

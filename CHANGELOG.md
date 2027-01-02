@@ -4,27 +4,6 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-### Fixed
-- **Eletta Explore: Machine Status no longer drops to `unknown` just because the
-  machine is quiet (#79).** The Eletta is not prompted for its status. It publishes
-  when something changes, not on a timer: nothing in standby (a reporter saw ~6 h of
-  silence) and nothing while idle and awake until its auto-off reports (~30 min). Since 0.3.23 any report older than
-  3 minutes was shown as `unknown`, so the sensor flickered while the machine was
-  on and sat on `unknown` in standby.
-
-  Now, on the Eletta family only, the last report is held while the cloud
-  positively reports the machine `Online` and the poll loop is alive: `standby`
-  for as long as that holds, any other status for up to 4 hours
-  (`ELETTA_ACTIVE_MAX_AGE`). The Soul is unchanged - there silence is still the
-  signal for a wedged cloud link (#14). The `stale` attribute stays honest, a new
-  `held` attribute says when the state is an old report, and `last_reported_status`
-  always carries the last decoded status name.
-
-  Trade-off: if an Eletta's cloud link wedged while still reporting `Online`, a held
-  `standby` would not be flagged until the machine goes Offline. A periodic session
-  keepalive (as the Soul has) was tried on a real Eletta and did not make it report,
-  so it is not part of this change.
-
 ### Added
 - **A button per user profile switches the machine's active profile** - the same
   switch the official Coffee Link app offers. One button per profile the machine
@@ -78,6 +57,28 @@ All notable changes to this project will be documented in this file.
   ends up registered in the wrong one. Only the list `__init__.py` loads remains.
 
 ### Fixed
+- **Eletta Explore: Machine Status no longer drops to `unknown` just because the
+  machine is quiet (#79).** The Eletta is not prompted for its status. It publishes
+  when something changes, not on a timer: nothing in standby (a reporter saw ~6 h of
+  silence) and nothing while idle and awake until its auto-off reports (~30 min). Since 0.3.23 any report older than
+  3 minutes was shown as `unknown`, so the sensor flickered while the machine was
+  on and sat on `unknown` in standby.
+
+  Now, on the Eletta family only, the last report is held while the cloud
+  positively reports the machine `Online` and the poll loop is alive: `standby`
+  for as long as that holds, any other status for up to 4 hours
+  (`ELETTA_ACTIVE_MAX_AGE`). The Soul is unchanged - there silence is still the
+  signal for a wedged cloud link (#14). The `stale` attribute stays honest, a new
+  `held` attribute says when the state is an old report, and `last_reported_status`
+  always carries the last decoded status name.
+
+  Trade-off: if an Eletta's cloud link wedged while still reporting `Online`, a held
+  `standby` would not be flagged until the machine goes Offline. A periodic session
+  keepalive (as the Soul has) was tried on a real Eletta and did not make it report,
+  so it is not part of this change.
+
+  Contributed and tested on a real machine by @MazzoneN (#83), from a detailed
+  report by @hansw1204 (#79) - thank you both!
 - **Setup no longer fails when the account also holds a non-coffee appliance.**
   A De'Longhi account can include other Ayla devices, e.g. a Pinguino air
   conditioner (`oem_model=DL-pac`), which expose neither `data_request` nor
