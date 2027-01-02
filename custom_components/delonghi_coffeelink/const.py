@@ -236,6 +236,8 @@ MONITOR_MAX_AGE = 6 * DEFAULT_SCAN_INTERVAL  # seconds
 # standby is held for as long as the cloud still reports the machine Online, and
 # any other status is held for up to 4 h - longer than the machine's longest
 # auto-off setting, so the report that ends an idle spell always arrives first.
+# That setting offers 15 min, 30 min, 1 h, 2 h or 3 h (POWER_OFF_OPTIONS in
+# Arbuzov/home_assistant_delonghi_primadonna); the rest is margin.
 ELETTA_ACTIVE_MAX_AGE = 4 * 3600  # seconds
 
 # How long the cloud's connection_status is trusted enough to REFUSE a command.

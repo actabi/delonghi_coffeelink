@@ -511,6 +511,11 @@ class DelonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _published_at(prop: Any) -> datetime | None:
         """Ayla's `data_updated_at` for one property, as an aware datetime."""
         raw = prop.get("data_updated_at") if isinstance(prop, dict) else None
+        return DelonghiCoordinator._cloud_time(raw)
+
+    @staticmethod
+    def _cloud_time(raw: Any) -> datetime | None:
+        """An Ayla timestamp as a datetime, or None when there is none to read."""
         if not isinstance(raw, str) or not raw.strip():
             return None
         try:
@@ -536,6 +541,19 @@ class DelonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return age is not None and age > MONITOR_MAX_AGE
 
     @property
+    def _reported_since_connected(self) -> bool:
+        """False when the last report predates the machine's cloud connection.
+
+        A machine that was unplugged and plugged in again is Online, yet its last
+        report describes what it did before the power went. Without both
+        timestamps there is no evidence of that, so the report is not doubted.
+        """
+        connected = self._cloud_time(self.device.connected_at)
+        if connected is None or connected.tzinfo is None:
+            return True
+        return self.monitor_updated_at is None or self.monitor_updated_at >= connected
+
+    @property
     def monitor_status_is_current(self) -> bool:
         """True when Machine Status may be shown, even if the datapoint is old.
 
@@ -544,8 +562,10 @@ class DelonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         (issue #79) the machine is not prompted and says nothing in standby, so
         its last report is held while the cloud positively reports the machine
         Online and the poll loop is alive: `standby` for as long as that holds,
-        any other status for ELETTA_ACTIVE_MAX_AGE. Unlike staleness this does
-        NOT fail open - holding needs evidence the machine is reachable.
+        any other status for ELETTA_ACTIVE_MAX_AGE, and not across a new cloud
+        connection: a machine that lost power does not come back `ready`.
+        Unlike staleness this does NOT fail open - holding needs evidence the
+        machine is reachable.
         """
         if not self.monitor_is_stale:
             return True
@@ -557,6 +577,8 @@ class DelonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return False
         if (self.monitor or {}).get("status_name") == "standby":
             return True
+        if not self._reported_since_connected:
+            return False
         age = self.monitor_age
         return age is not None and age <= ELETTA_ACTIVE_MAX_AGE
 

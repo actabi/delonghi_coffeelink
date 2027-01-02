@@ -1777,12 +1777,14 @@ def test_a_stale_datapoint_still_decodes_and_does_not_fail_the_poll():
 
 # --- holding the last status on the Eletta (#79) -------------------------------
 #
-# The Eletta is not prompted for its status: it publishes on events (about every
-# 4-5 min while awake) and not at all in standby - one reporter saw ~6 h of
-# silence. Treating that as "unknown" made the sensor flap and then sit on
+# The Eletta is not prompted for its status: it publishes on events (one reporter
+# saw gaps of 4-5 min while awake, another ~29 min) and not at all in standby,
+# for ~6 h. Treating that as "unknown" made the sensor flap and then sit on
 # unknown. The Soul keeps the old rule: there, silence IS the wedged-link signal.
 
-def _held_poll(blob, age_seconds, oem="DL-striker-cb", status="Online"):
+def _held_poll(
+    blob, age_seconds, oem="DL-striker-cb", status="Online", connected_age=None
+):
     published = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=age_seconds)
     props = {
         "app_data_request": {"value": ""},
@@ -1792,6 +1794,9 @@ def _held_poll(blob, age_seconds, oem="DL-striker-cb", status="Online"):
         },
     }
     client = _PollingClient(connection_status=status, props=props)
+    if connected_age is not None:
+        connected = dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=connected_age)
+        client.connected_at = connected.strftime("%Y-%m-%dT%H:%M:%SZ")
     coord = _coord(oem, connection_status=status, client=client)
     coord.command_property = None
     asyncio.run(coord._async_update_data())
@@ -1826,6 +1831,30 @@ def test_eletta_hold_stops_when_the_poll_loop_is_not_alive():
     coord = _held_poll(SOUL_MONITOR_BLOB, 6 * 3600)
     coord._device_seen_at -= const.REACHABILITY_MAX_AGE + 60
     assert coord.monitor_status_is_current is False
+
+
+def test_eletta_active_status_is_not_held_across_a_new_connection():
+    """Unplugged while ready, plugged in again 10 min ago: it is not `ready`."""
+    coord = _held_poll(ELETTA_MONITOR_BLOB, 3600, connected_age=600)
+    assert coord.monitor["status_name"] == "ready"
+    assert coord.monitor_status_is_current is False
+    # Connected before that report, nothing happened in between: held.
+    coord = _held_poll(ELETTA_MONITOR_BLOB, 3600, connected_age=7200)
+    assert coord.monitor_status_is_current is True
+
+
+def test_eletta_standby_is_held_across_a_new_connection():
+    """A Wi-Fi drop at night must not bring `unknown` back until the morning."""
+    coord = _held_poll(SOUL_MONITOR_BLOB, 6 * 3600, connected_age=600)
+    assert coord.monitor["status_name"] == "standby"
+    assert coord.monitor_status_is_current is True
+
+
+@pytest.mark.parametrize("connected_at", ["", "not a date", "2026-08-12T04:01:46"])
+def test_eletta_hold_does_not_depend_on_a_readable_connection_time(connected_at):
+    coord = _held_poll(ELETTA_MONITOR_BLOB, 3600)
+    coord.device.connected_at = connected_at
+    assert coord.monitor_status_is_current is True
 
 
 def test_the_soul_never_holds_a_stale_status():

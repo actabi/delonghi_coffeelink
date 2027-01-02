@@ -79,6 +79,10 @@ All notable changes to this project will be documented in this file.
 
   Contributed and tested on a real machine by @MazzoneN (#83), from a detailed
   report by @hansw1204 (#79) - thank you both!
+
+  On top of that work, an active status (`ready`, `rinsing`...) is not held across
+  a new cloud connection: a machine that was unplugged and plugged in again would
+  otherwise show `ready` for hours. `standby` still is.
 - **Setup no longer fails when the account also holds a non-coffee appliance.**
   A De'Longhi account can include other Ayla devices, e.g. a Pinguino air
   conditioner (`oem_model=DL-pac`), which expose neither `data_request` nor
