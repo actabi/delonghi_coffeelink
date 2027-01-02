@@ -121,11 +121,12 @@ All notable changes to this project will be documented in this file.
   Assistant, and while polling it tries again after 30 minutes. Contributed by
   @rgerr (#70, from #66) - thank you!
 
-  Two cases were changed on top of that work, so that the integration always
+  Three cases were changed on top of that work, so that the integration always
   recovers alone once the cause is gone: a wrong host clock (common just after
-  a power cut) no longer asks for a password that was right all along, and an
-  Ayla refusal during setup no longer stops the integration until a manual
-  reload.
+  a power cut) no longer asks for a password that was right all along, an Ayla
+  refusal during setup no longer stops the integration until a manual reload,
+  and an internet outage keeps the normal 30-second poll instead of waiting up
+  to 15 minutes.
 
 ## [0.3.26] - 2026-10-28
 

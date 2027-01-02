@@ -19,6 +19,7 @@ from typing import Any
 import aiohttp
 
 from .const import (
+    AYLA_REFUSED_PAUSE,
     APP_ID_PROPERTY,
     AYLA_REGIONS,
     CLOUD_HTTP_RETRY_BACKOFF,
@@ -55,8 +56,9 @@ class AuthError(Exception):
         self.transient = transient
         # The Gigya errorCode when there was one (403120 = account locked).
         self.code = code
-        # "ayla_sso": Gigya accepted the password and Ayla then refused the session.
-        # Not a password problem, so it must not ask the user for the password.
+        # AYLA_SSO_REFUSED: Gigya accepted the password and Ayla then refused the
+        # session. Not a password problem, so it must not ask for the password.
+        # SIGN_IN_UNREACHABLE: nobody answered, so nothing was refused.
         self.kind = kind
 
 
@@ -64,10 +66,8 @@ class AuthError(Exception):
 GIGYA_ACCOUNT_LOCKED = 403120
 # AuthError.kind when Ayla refuses the session after Gigya accepted the password.
 AYLA_SSO_REFUSED = "ayla_sso"
-# How long such a refusal is answered from memory before one new sign-in is
-# allowed. A little shorter than the coordinator's retry (30 min), so that retry
-# really signs in again.
-AYLA_REFUSED_PAUSE = 25 * 60
+# AuthError.kind when the sign-in got no answer at all (no internet, a timeout).
+SIGN_IN_UNREACHABLE = "unreachable"
 # Gigya "Request has expired": the signed getJWT timestamp is too far from
 # Gigya's clock (SAP KBA 2702335). The password was accepted; the HA host's clock
 # is wrong. Retried, because the clock usually corrects itself: a host without a
@@ -212,6 +212,13 @@ class DelonghiAylaClient:
             raise AuthError(
                 f"Sign-in failed before the cloud answered: {type(err).__name__}: {err}",
                 transient=True,
+                # No answer is a network problem like any other. Any other error
+                # here is an answer nobody could read.
+                kind=(
+                    SIGN_IN_UNREACHABLE
+                    if isinstance(err, (aiohttp.ClientConnectionError, TimeoutError))
+                    else None
+                ),
             ) from err
 
     async def async_ensure_auth(self) -> None:

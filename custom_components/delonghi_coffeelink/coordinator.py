@@ -16,6 +16,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .ayla_client import (
     AYLA_SSO_REFUSED,
+    SIGN_IN_UNREACHABLE,
     AuthError,
     AylaDevice,
     CloudError,
@@ -54,6 +55,7 @@ from .catalog import (
 from .const import (
     ACTION_STOP,
     APP_ID_PROPERTY,
+    AYLA_REFUSED_RETRY,
     COMMAND_PROPERTY_CANDIDATES,
     CONNECT_CONFIRM_POLL_INTERVAL,
     CONNECT_CONFIRM_TIMEOUT,
@@ -71,6 +73,8 @@ from .const import (
     RECIPE_STORE_SAVE_DELAY,
     RECIPE_STORE_VERSION,
     RESPONSE_PROPERTY_CANDIDATES,
+    SIGN_IN_RETRY_BASE,
+    SIGN_IN_RETRY_MAX,
     TRANSIENT_FAILURE_TOLERANCE,
     normalize_connection_status,
 )
@@ -78,12 +82,6 @@ from .model_profiles import is_known_coffee_machine, profile_for
 from .monitor import parse_monitor_b64
 
 _LOGGER = logging.getLogger(__name__)
-
-# Back-off after transient sign-in failures: 60 s, 120 s, ... up to 15 minutes.
-SIGN_IN_RETRY_BASE = 60
-SIGN_IN_RETRY_MAX = 900
-# After Ayla refused a session that Gigya accepted.
-AYLA_REFUSED_RETRY = 1800
 
 
 class DelonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -302,6 +300,11 @@ class DelonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 raise UpdateFailed(f"Ayla refused the session: {err}") from err
             if not err.transient:
                 raise ConfigEntryAuthFailed(f"De'Longhi sign-in refused: {err}") from err
+            if err.kind == SIGN_IN_UNREACHABLE:
+                # Nobody answered: a network failure like any other, so the usual
+                # interval and tolerance apply. Backing off would only keep the
+                # machine away for up to 15 minutes after the internet is back.
+                raise UpdateFailed(f"De'Longhi sign-in failed: {err}") from err
             # A transient sign-in failure is a full password login: back off, up to
             # 15 minutes, instead of trying again every poll.
             self._auth_failures += 1

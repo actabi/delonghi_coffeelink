@@ -236,10 +236,23 @@ def test_a_wrong_host_clock_is_reported_as_such_and_recovers_alone():
 
 def test_a_network_failure_is_transient_not_a_crash():
     """After a power cut HA can start before the internet is back."""
-    session = _Session(aiohttp.ClientConnectionError("no route to host"))
+    for failure in (aiohttp.ClientConnectionError("no route to host"), TimeoutError()):
+        with pytest.raises(ayla.AuthError) as err:
+            _sign_in(_client(_Session(failure)))
+        assert err.value.transient is True
+        assert err.value.kind == ayla.SIGN_IN_UNREACHABLE
+
+
+def test_an_unreadable_answer_is_not_a_missing_one():
+    """Someone answered, maybe after a full login: that one still backs off."""
     with pytest.raises(ayla.AuthError) as err:
-        _sign_in(_client(session))
+        _sign_in(_client(_Session(_Response("<html>Bad gateway</html>"))))
     assert err.value.transient is True
+    assert err.value.kind is None
+
+
+def test_the_refusal_memory_ends_before_the_next_retry():
+    assert 0 < const.AYLA_REFUSED_PAUSE < const.AYLA_REFUSED_RETRY
 
 
 def test_an_ayla_server_error_is_transient():

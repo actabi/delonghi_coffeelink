@@ -45,6 +45,16 @@ AYLA_REGIONS: dict[str, dict[str, str]] = {
 # Polling
 DEFAULT_SCAN_INTERVAL = 30  # seconds
 
+# Waits after a failed sign-in. Every sign-in is a full password login, so it is
+# not repeated at each poll: 60 s, 120 s, ... up to 15 minutes.
+SIGN_IN_RETRY_BASE = 2 * DEFAULT_SCAN_INTERVAL  # seconds
+SIGN_IN_RETRY_MAX = 15 * 60  # seconds
+# After Ayla refused a session that Gigya accepted.
+AYLA_REFUSED_RETRY = 30 * 60  # seconds
+# How long the client answers such a refusal from memory. Derived, because it must
+# end before the coordinator's retry: otherwise that retry would not sign in.
+AYLA_REFUSED_PAUSE = AYLA_REFUSED_RETRY - 5 * 60  # seconds
+
 # Persistence of learned Eletta beverage frames (survives HA restarts).
 RECIPE_STORE_VERSION = 1
 RECIPE_STORE_SAVE_DELAY = 2  # seconds; debounce writes to disk

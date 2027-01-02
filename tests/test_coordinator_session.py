@@ -1663,6 +1663,22 @@ def test_temporary_sign_in_failures_back_off_and_reset_after_success():
     assert coord._auth_failures == 0
 
 
+def test_an_internet_outage_during_a_sign_in_keeps_the_normal_poll():
+    """Nobody judged the password, and the machine must be back with the internet."""
+    client, coord = _signed_in()
+    good = coord.data
+    client.error = ac.AuthError(
+        "no route to host", transient=True, kind=ac.SIGN_IN_UNREACHABLE
+    )
+    for _ in range(const.TRANSIENT_FAILURE_TOLERANCE):
+        assert asyncio.run(coord._async_update_data()) is good
+        assert _seconds(coord) == const.DEFAULT_SCAN_INTERVAL
+    with pytest.raises(coordinator.UpdateFailed):
+        asyncio.run(coord._async_update_data())
+    assert _seconds(coord) == const.DEFAULT_SCAN_INTERVAL
+    assert coord._auth_failures == 0
+
+
 def test_the_back_off_stops_at_fifteen_minutes():
     client, coord = _signed_in()
     client.error = ac.AuthError("Gigya 500001", transient=True)
