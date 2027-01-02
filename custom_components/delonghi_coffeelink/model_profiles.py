@@ -193,6 +193,15 @@ class ElettaProfile(ModelProfile):
 PROFILES: tuple[type[ModelProfile], ...] = (SoulProfile, ElettaProfile)
 
 
+def is_known_coffee_machine(oem_model: str | None) -> bool:
+    """True when one of ``PROFILES`` recognises this ``oem_model``.
+
+    Reads the same registry as ``profile_for``, so a model added there is known
+    here too: there is no second list to keep up to date.
+    """
+    return any(profile.matches(oem_model or "") for profile in PROFILES)
+
+
 def profile_for(oem_model: str | None, command_property: str | None = None) -> ModelProfile:
     """Pick the behaviour profile for a device.
 

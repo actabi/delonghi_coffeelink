@@ -129,11 +129,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             # (cloud outage, auth) still makes setup retry as before.
             if is_unsupported_device_error(err):
                 _LOGGER.warning(
-                    "Skipping De'Longhi device dsn=%s (oem_model=%s): not a "
-                    "supported coffee machine (%s)",
-                    device.dsn,
+                    "Skipping '%s' (oem_model=%s): it has no coffee machine command "
+                    "channel. If it is a coffee machine, please open an issue with "
+                    "debug logs",
+                    device.name,
                     device.oem_model,
-                    err,
                 )
                 continue
             raise

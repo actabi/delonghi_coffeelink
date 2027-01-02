@@ -839,3 +839,17 @@ def test_an_account_with_no_coffee_machine_is_not_ready(monkeypatch):
             [pinguino],
             {pinguino.dsn: _unsupported(pinguino.dsn)},
         )
+
+
+def test_the_skip_warning_names_the_device_but_not_its_serial(monkeypatch, caplog):
+    """Logs end up in public issues, and the serial identifies the owner's device."""
+    soul = _SetupDevice("AC000W016000001", "DL-millcore")
+    pinguino = _SetupDevice("AC000W021000002", "DL-pac")
+    pinguino.name = "Living room"
+    _run_setup(
+        monkeypatch, [soul, pinguino], {pinguino.dsn: _unsupported(pinguino.dsn)}
+    )
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 1
+    assert "Living room" in warnings[0] and "DL-pac" in warnings[0]
+    assert pinguino.dsn not in warnings[0]

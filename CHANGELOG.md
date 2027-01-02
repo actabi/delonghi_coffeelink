@@ -85,7 +85,13 @@ All notable changes to this project will be documented in this file.
   the whole entry, so the coffee machine next to it never came up. Such devices
   are now skipped with a warning; any other error (cloud outage, auth) still
   makes the entry retry, and an account with no supported machine at all is
-  reported as such.
+  reported as such. Report and fix by @gregorstreng-ship-it (#76, #77) - thank
+  you!
+
+  On top of that fix, a model the integration knows is never skipped. When the
+  cloud answers once with an empty or partial property list, a real coffee
+  machine looks exactly like an air conditioner; skipped, it would stay missing
+  until the next reload. It is retried instead, as before.
 - **The region choice in the setup form was English in every language.** Its
   two options are now translated like the rest of the form.
 

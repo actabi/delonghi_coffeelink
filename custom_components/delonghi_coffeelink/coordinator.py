@@ -72,7 +72,7 @@ from .const import (
     TRANSIENT_FAILURE_TOLERANCE,
     normalize_connection_status,
 )
-from .model_profiles import profile_for
+from .model_profiles import is_known_coffee_machine, profile_for
 from .monitor import parse_monitor_b64
 
 _LOGGER = logging.getLogger(__name__)
@@ -549,9 +549,15 @@ class DelonghiCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.device.dsn,
             )
             return None
-        # A missing command channel means this is not a coffee machine at all
-        # (another appliance on the same account), not a transient cloud error.
-        error_cls = UnsupportedDeviceError if kind == "command" else CloudError
+        # A missing command channel usually means this is not a coffee machine at
+        # all (another appliance on the same account). Not for a model we know: the
+        # cloud can answer with an empty or partial property list, and skipping the
+        # machine on that one answer would lose it until the next reload. Retry it.
+        error_cls = (
+            UnsupportedDeviceError
+            if kind == "command" and not is_known_coffee_machine(self.device.oem_model)
+            else CloudError
+        )
         raise error_cls(
             f"No known {kind} property found for dsn={self.device.dsn} "
             f"(oem_model={self.device.oem_model}). Tried {candidates}. "

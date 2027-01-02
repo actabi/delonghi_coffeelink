@@ -1996,3 +1996,28 @@ def test_a_missing_optional_channel_is_not_an_unsupported_device():
         )
         is None
     )
+
+
+@pytest.mark.parametrize(
+    ("oem_model", "props", "skipped"),
+    [
+        # Nothing coffee about it, whether or not it publishes anything.
+        ("DL-pac", {"ac_mode": {"value": 1}}, True),
+        ("DL-pac", {}, True),
+        # A machine we know: the cloud's answer is incomplete, not the machine.
+        ("DL-millcore", {}, False),
+        ("DL-millcore", {"d700_tot_bev_b": {"value": 1}}, False),
+        ("DL-striker-cb", {}, False),
+        ("DL-striker-cb-us", {}, False),
+    ],
+)
+def test_only_an_unknown_model_is_skipped_for_a_missing_command_channel(
+    oem_model, props, skipped
+):
+    """Skipping lasts until a reload, so one bad cloud answer must not cause it."""
+    coord = _coord(oem_model, client=_PollingClient(props=props))
+    coord.command_property = None
+    with pytest.raises(coordinator.UpdateFailed) as err:
+        asyncio.run(coord._async_update_data())
+    assert isinstance(err.value.__cause__, ac.CloudError)
+    assert isinstance(err.value.__cause__, ac.UnsupportedDeviceError) is skipped
