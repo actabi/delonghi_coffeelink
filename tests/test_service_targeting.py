@@ -788,10 +788,13 @@ class _SetupConfigEntries(_FakeConfigEntries):
         self.forwarded = True
 
 
-def _run_setup(monkeypatch, devices, failures):
+def _run_setup(monkeypatch, devices, failures, registered=()):
     monkeypatch.setattr(dl, "DelonghiAylaClient", _setup_client(devices))
     monkeypatch.setattr(dl, "DelonghiCoordinator", _setup_coordinator(failures))
     hass = _FakeHass()
+    hass.device_registry = _FakeDeviceRegistry(
+        {f"dev_{d.dsn}": _RegistryEntry({(const.DOMAIN, d.dsn)}) for d in registered}
+    )
     hass.config_entries = _SetupConfigEntries()
     entry = types.SimpleNamespace(
         entry_id="entry_1",
@@ -846,17 +849,39 @@ def test_an_account_with_no_coffee_machine_is_not_ready(monkeypatch):
         )
 
 
-def test_the_skip_warning_names_the_device_but_not_its_serial(monkeypatch, caplog):
+def test_a_machine_that_worked_before_is_retried_even_if_its_model_is_unknown(
+    monkeypatch,
+):
+    """Models outside PROFILES work too. One empty answer must not drop them."""
+    not_ready = sys.modules["homeassistant.exceptions"].ConfigEntryNotReady
+    soul = _SetupDevice("AC000W016000001", "DL-millcore")
+    unknown = _SetupDevice("AC000W031000003", "DL-not-in-profiles")
+    with pytest.raises(not_ready):
+        _run_setup(
+            monkeypatch,
+            [soul, unknown],
+            {unknown.dsn: _unsupported(unknown.dsn)},
+            registered=[soul, unknown],
+        )
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [("Living room", "Living room"), ("AC000W021000002", "unnamed device")],
+)
+def test_the_skip_warning_names_the_device_but_not_its_serial(
+    monkeypatch, caplog, name, shown
+):
     """Logs end up in public issues, and the serial identifies the owner's device."""
     soul = _SetupDevice("AC000W016000001", "DL-millcore")
     pinguino = _SetupDevice("AC000W021000002", "DL-pac")
-    pinguino.name = "Living room"
+    pinguino.name = name  # the client puts the serial here when there is no name
     _run_setup(
         monkeypatch, [soul, pinguino], {pinguino.dsn: _unsupported(pinguino.dsn)}
     )
     warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
     assert len(warnings) == 1
-    assert "Living room" in warnings[0] and "DL-pac" in warnings[0]
+    assert shown in warnings[0] and "DL-pac" in warnings[0]
     assert pinguino.dsn not in warnings[0]
 
 

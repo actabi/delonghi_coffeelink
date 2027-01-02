@@ -93,10 +93,12 @@ All notable changes to this project will be documented in this file.
   reported as such. Report and fix by @gregorstreng-ship-it (#76, #77) - thank
   you!
 
-  On top of that fix, a model the integration knows is never skipped. When the
-  cloud answers once with an empty or partial property list, a real coffee
-  machine looks exactly like an air conditioner; skipped, it would stay missing
-  until the next reload. It is retried instead, as before.
+  On top of that fix, a model the integration knows, and any machine it has
+  already set up in this Home Assistant, is never skipped. When the cloud answers
+  once with an empty or partial property list, a real coffee machine looks
+  exactly like an air conditioner; skipped, it would stay missing until the next
+  reload. It is retried instead, as before. The warning never shows a serial
+  number.
 - **The region choice in the setup form was English in every language.** Its
   two options are now translated like the rest of the form.
 - **Refused credentials start re-authentication instead of endless retries.**

@@ -105,7 +105,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if err.kind == AYLA_SSO_REFUSED and not err.transient:
             # Gigya accepted the password; Ayla refused the session. Asking for the
             # password cannot help. Say so, and let Home Assistant retry: these
-            # sign-ins succeed at Gigya, so they cannot lock the account, whereas
+            # sign-ins succeed at Gigya, so they should not lock the account, whereas
             # ConfigEntryError would leave the integration down until a manual
             # reload even after Ayla is back.
             raise ConfigEntryNotReady(
@@ -145,13 +145,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             # Another De'Longhi appliance on the same account (e.g. a Pinguino
             # air conditioner, oem_model=DL-pac) has no coffee command channel.
             # Skip it instead of failing the whole entry; any other error
-            # (cloud outage, auth) still makes setup retry as before.
-            if is_unsupported_device_error(err):
+            # (cloud outage, auth) still makes setup retry as before. So does a
+            # device already in the registry: it worked here before, so a missing
+            # channel is a bad answer from the cloud, whatever its model.
+            if is_unsupported_device_error(err) and not dr.async_get(
+                hass
+            ).async_get_device({(DOMAIN, device.dsn)}):
                 _LOGGER.warning(
                     "Skipping '%s' (oem_model=%s): it has no coffee machine command "
                     "channel. If it is a coffee machine, please open an issue with "
                     "debug logs",
-                    device.name,
+                    # The client falls back to the serial, which must stay out of
+                    # logs that end up in public issues.
+                    device.name if device.name != device.dsn else "unnamed device",
                     device.oem_model,
                 )
                 continue
