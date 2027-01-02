@@ -16,7 +16,6 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
-    ConfigEntryError,
     ConfigEntryNotReady,
     HomeAssistantError,
 )
@@ -105,9 +104,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # account. ConfigEntryAuthFailed stops and asks the user to sign in.
         if err.kind == AYLA_SSO_REFUSED and not err.transient:
             # Gigya accepted the password; Ayla refused the session. Asking for the
-            # password cannot help, and ConfigEntryNotReady would sign in again every
-            # minute or so. Stop with a readable error; a reload tries again.
-            raise ConfigEntryError(
+            # password cannot help. Say so, and let Home Assistant retry: these
+            # sign-ins succeed at Gigya, so they cannot lock the account, whereas
+            # ConfigEntryError would leave the integration down until a manual
+            # reload even after Ayla is back.
+            raise ConfigEntryNotReady(
                 translation_domain=DOMAIN, translation_key="ayla_refused"
             ) from err
         if not err.transient:

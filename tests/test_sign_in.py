@@ -154,9 +154,9 @@ def _sign_in(client) -> None:
     [
         (403042, False),  # invalid login ID or password
         (403120, False),  # account locked
-        (403002, False),  # request expired: the host clock is off
         (206001, False),  # account pending registration
         (403048, True),  # rate limited: the password was not judged
+        (403002, True),  # request expired: the host clock is off, not the password
         (500001, True),  # Gigya failing
         ("not a number", True),
         (None, True),
@@ -217,13 +217,21 @@ def test_a_rate_limit_is_retried_on_the_next_sign_in():
     assert client._access_token == "token"
 
 
-def test_a_wrong_host_clock_is_reported_as_such():
-    session = _Session(LOGIN_OK, _gigya_error(403002, "Request has expired"))
+def test_a_wrong_host_clock_is_reported_as_such_and_recovers_alone():
+    """After a power cut the clock is wrong until NTP answers; then all is well."""
+    session = _Session(
+        LOGIN_OK, _gigya_error(403002, "Request has expired"),
+        LOGIN_OK, JWT_OK, AYLA_OK,
+    )
+    client = _client(session)
     with pytest.raises(ayla.AuthError) as err:
-        _sign_in(_client(session))
+        _sign_in(client)
     assert err.value.code == ayla.GIGYA_REQUEST_EXPIRED
-    assert err.value.transient is False
+    assert err.value.transient is True
     assert "clock (NTP)" in str(err.value)
+
+    _sign_in(client)  # the clock is right again: no password was asked for
+    assert client._access_token == "token"
 
 
 def test_a_network_failure_is_transient_not_a_crash():
@@ -286,7 +294,7 @@ def test_an_ayla_refusal_is_remembered_for_a_while_then_tried_once_more(monkeypa
     [
         (ayla.AuthError("bad password", code=403042), "invalid_auth"),
         (ayla.AuthError("locked", code=403120), "account_locked"),
-        (ayla.AuthError("clock", code=403002), "clock_skew"),
+        (ayla.AuthError("clock", code=403002, transient=True), "clock_skew"),
         (ayla.AuthError("rate limit", code=403048, transient=True), "cannot_connect"),
         (ayla.AuthError("ayla 401", kind=ayla.AYLA_SSO_REFUSED), "ayla_refused"),
         (
@@ -308,3 +316,15 @@ def test_every_form_error_has_a_text():
     assert strings["config"]["step"]["reauth_confirm"]["data"]["password"]
     assert strings["config"]["abort"]["reauth_successful"]
     assert strings["exceptions"]["ayla_refused"]["message"]
+
+
+@pytest.mark.parametrize(
+    "path", sorted((COMPONENT_DIR / "translations").glob("*.json")), ids=lambda p: p.stem
+)
+def test_every_language_has_the_sign_in_texts(path):
+    texts = json.loads(path.read_text(encoding="utf-8"))
+    for key in ("account_locked", "clock_skew", "ayla_refused"):
+        assert texts["config"]["error"].get(key), key
+    assert "{email}" in texts["config"]["step"]["reauth_confirm"]["description"]
+    assert texts["config"]["abort"]["reauth_successful"]
+    assert texts["exceptions"]["ayla_refused"]["message"]

@@ -49,9 +49,12 @@ def _install_stubs() -> None:
     core.ServiceCall = object
     exceptions = types.ModuleType("homeassistant.exceptions")
     exceptions.HomeAssistantError = _StubHomeAssistantError
-    exceptions.ConfigEntryNotReady = type("ConfigEntryNotReady", (Exception,), {})
-    exceptions.ConfigEntryAuthFailed = type("ConfigEntryAuthFailed", (Exception,), {})
-    exceptions.ConfigEntryError = type("ConfigEntryError", (Exception,), {})
+    exceptions.ConfigEntryNotReady = type(
+        "ConfigEntryNotReady", (_StubHomeAssistantError,), {}
+    )
+    exceptions.ConfigEntryAuthFailed = type(
+        "ConfigEntryAuthFailed", (_StubHomeAssistantError,), {}
+    )
     storage = types.ModuleType("homeassistant.helpers.storage")
     storage.Store = object
     upd = types.ModuleType("homeassistant.helpers.update_coordinator")
@@ -855,3 +858,49 @@ def test_the_skip_warning_names_the_device_but_not_its_serial(monkeypatch, caplo
     assert len(warnings) == 1
     assert "Living room" in warnings[0] and "DL-pac" in warnings[0]
     assert pinguino.dsn not in warnings[0]
+
+
+# --- what a failed sign-in does to setup --------------------------------------
+#
+# Home Assistant retries ConfigEntryNotReady by itself, and asks for the password
+# on ConfigEntryAuthFailed. Anything else leaves the integration down for good.
+
+
+def _setup_with_sign_in_error(monkeypatch, error):
+    class _Client:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        async def async_authenticate(self) -> None:
+            raise error
+
+    monkeypatch.setattr(dl, "DelonghiAylaClient", _Client)
+    entry = types.SimpleNamespace(
+        entry_id="entry_1",
+        data={const.CONF_EMAIL: "user@example.com", const.CONF_PASSWORD: "x"},
+    )
+    asyncio.run(dl.async_setup_entry(_FakeHass(), entry))
+
+
+def test_a_refused_password_at_setup_asks_for_it(monkeypatch):
+    auth_failed = sys.modules["homeassistant.exceptions"].ConfigEntryAuthFailed
+    with pytest.raises(auth_failed):
+        _setup_with_sign_in_error(monkeypatch, dl.AuthError("bad", code=403042))
+
+
+def test_an_ayla_refusal_at_setup_is_retried_without_asking_for_the_password(
+    monkeypatch,
+):
+    """The password is fine, and nobody should have to reload once Ayla is back."""
+    not_ready = sys.modules["homeassistant.exceptions"].ConfigEntryNotReady
+    with pytest.raises(not_ready) as err:
+        _setup_with_sign_in_error(
+            monkeypatch, dl.AuthError("HTTP 401", kind=dl.AYLA_SSO_REFUSED)
+        )
+    assert err.value.translation_key == "ayla_refused"
+
+
+def test_a_temporary_sign_in_failure_at_setup_is_retried(monkeypatch):
+    not_ready = sys.modules["homeassistant.exceptions"].ConfigEntryNotReady
+    with pytest.raises(not_ready):
+        _setup_with_sign_in_error(monkeypatch, dl.AuthError("503", transient=True))

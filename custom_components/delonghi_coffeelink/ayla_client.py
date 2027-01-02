@@ -70,8 +70,9 @@ AYLA_SSO_REFUSED = "ayla_sso"
 AYLA_REFUSED_PAUSE = 25 * 60
 # Gigya "Request has expired": the signed getJWT timestamp is too far from
 # Gigya's clock (SAP KBA 2702335). The password was accepted; the HA host's clock
-# is wrong. Refused like a credential error - retrying cannot help until the
-# clock is fixed - but reported as a clock problem, not a bad password.
+# is wrong. Retried, because the clock usually corrects itself: a host without a
+# battery-backed clock is wrong for a while after a power cut, until NTP answers.
+# Reported as a clock problem, not a bad password.
 GIGYA_REQUEST_EXPIRED = 403002
 # Gigya "rate limit exceeded" (SAP KBA 2702339): the request was throttled, the
 # credentials were not judged.
@@ -89,16 +90,20 @@ def gigya_error_is_transient(error_code: object) -> bool:
     """True when a Gigya ``errorCode`` is worth retrying.
 
     Gigya codes carry the HTTP class in their first three digits. Retryable:
-    5xxxxx (the service failing) and 403048 (rate limited). Everything else is
-    a refusal that needs the user - 403042 invalid login ID or password, 403120
-    account locked, 2xxxxx account pending registration or verification - and
-    retrying it is one more failed login each time. A code that is not even an
-    integer says nothing about the credentials, so it is retried.
+    5xxxxx (the service failing), 403048 (rate limited) and 403002 (the host
+    clock is off; the password was accepted). Everything else is a refusal that
+    needs the user - 403042 invalid login ID or password, 403120 account locked,
+    2xxxxx account pending registration or verification - and retrying it is one
+    more failed login each time. A code that is not even an integer says nothing
+    about the credentials, so it is retried.
     """
     code = _gigya_code(error_code)
     if code is None:
         return True
-    return 500000 <= code < 600000 or code == GIGYA_RATE_LIMITED
+    return 500000 <= code < 600000 or code in (
+        GIGYA_RATE_LIMITED,
+        GIGYA_REQUEST_EXPIRED,
+    )
 
 
 def ayla_sso_status_is_transient(status: int) -> bool:

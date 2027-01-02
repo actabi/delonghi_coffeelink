@@ -103,7 +103,8 @@ All notable changes to this project will be documented in this file.
   so buttons and services do not try the same password again either.
 
   Only failures that say nothing about the credentials are retried: network
-  errors, Gigya 5xxxxx and 403048 (rate limited), and Ayla SSO 408 / 429 / 5xx.
+  errors, Gigya 5xxxxx, 403048 (rate limited) and 403002 (the host clock is
+  off), and Ayla SSO 408 / 429 / 5xx.
   A temporary sign-in failure waits 1, 2, 4 ... up to 15 minutes before the next
   try instead of the next 30-second poll. The wait is set on the poll interval,
   because a failure the coordinator tolerates never reaches Home Assistant.
@@ -111,8 +112,15 @@ All notable changes to this project will be documented in this file.
   The form says what to do: a locked account (403120), a host clock that is off
   (Gigya 403002 on getJWT, "Request has expired") and Ayla refusing the session
   after Gigya accepted the password each get their own message. The last one
-  does not ask for the password at all: setup stops with a readable error, and
-  while polling it tries again after 30 minutes.
+  does not ask for the password at all: setup says so and is retried by Home
+  Assistant, and while polling it tries again after 30 minutes. Contributed by
+  @rgerr (#70, from #66) - thank you!
+
+  Two cases were changed on top of that work, so that the integration always
+  recovers alone once the cause is gone: a wrong host clock (common just after
+  a power cut) no longer asks for a password that was right all along, and an
+  Ayla refusal during setup no longer stops the integration until a manual
+  reload.
 
 ## [0.3.26] - 2026-10-28
 
