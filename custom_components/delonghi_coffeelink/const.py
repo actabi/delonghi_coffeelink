@@ -227,6 +227,16 @@ MONITOR_PROPERTY_CANDIDATES = ["d302_monitor_machine", "d302_monitor"]
 # Generous on purpose - it must clear a poll, the retry budget and a tolerated
 # run of transient failures without ever flapping.
 MONITOR_MAX_AGE = 6 * DEFAULT_SCAN_INTERVAL  # seconds
+# Eletta Explore (issue #79). Unlike the Soul it is not prompted for its status:
+# it publishes when something changes and NOT on a timer. Observed on a real
+# machine: no report at all in standby (one user saw ~6 h of silence), and an
+# idle, awake machine says nothing either - after the last drink it stayed
+# silent for ~29 min until it put itself to sleep and reported going_to_sleep /
+# standby. So on this family silence is expected, not evidence of a wedged link:
+# standby is held for as long as the cloud still reports the machine Online, and
+# any other status is held for up to 4 h - longer than the machine's longest
+# auto-off setting, so the report that ends an idle spell always arrives first.
+ELETTA_ACTIVE_MAX_AGE = 4 * 3600  # seconds
 
 # How long the cloud's connection_status is trusted enough to REFUSE a command.
 # The status only refreshes on a successful poll, so a cloud outage or a broken
