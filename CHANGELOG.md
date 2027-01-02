@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.3.27] - 2027-01-02
 
 ### Added
 - **A button per user profile switches the machine's active profile** - the same
